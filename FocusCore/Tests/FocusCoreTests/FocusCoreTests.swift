@@ -419,13 +419,13 @@ import Testing
         let recorded = Recorded()
         // No key: nothing is sent, and nothing recorded.
         await #expect(throws: OpenRouterError.missingKey) {
-            _ = try await OpenRouter.post(URL(string: "https://invalid.invalid")!, body: body, timeout: 1, apiKey: nil,
+            _ = try await ModelTransport.post(URL(string: "https://invalid.invalid")!, body: body, timeout: 1, apiKey: nil,
                                           session: .shared, kind: "describe", model: "m", record: { recorded.calls.append($0) })
         }
         #expect(recorded.calls.isEmpty)
         // A failed call is recorded with its error, the image kept apart from the request.
         await #expect(throws: (any Error).self) {
-            _ = try await OpenRouter.post(URL(string: "https://invalid.invalid")!, body: body, timeout: 1, apiKey: "k",
+            _ = try await ModelTransport.post(URL(string: "https://invalid.invalid")!, body: body, timeout: 1, apiKey: "k",
                                           session: .shared, kind: "describe", model: "m", image: Data([1]),
                                           record: { recorded.calls.append($0) })
         }

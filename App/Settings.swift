@@ -51,6 +51,12 @@ final class Settings {
     /// Keep the window text read at each switch and every model call (request, response, host, timing) in the log.
     var debugLogging: Bool { didSet { d.set(debugLogging, forKey: "debugLogging") } }
 
+    static var savedProvider: InferenceProvider {
+        UserDefaults.standard.string(forKey: "inferenceProvider").flatMap(InferenceProvider.init(rawValue:)) ?? .openRouter
+    }
+    var provider = Settings.savedProvider { didSet { d.set(provider.rawValue, forKey: "inferenceProvider") } }
+    var nitoModel: String { didSet { d.set(nitoModel, forKey: "nitoModel") } }
+
     var jevModel: String { didSet { d.set(jevModel, forKey: "jevModel") } }
     var describerModel: String { didSet { d.set(describerModel, forKey: "describerModel") } }
     var briefModel: String { didSet { d.set(briefModel, forKey: "briefModel") } }
@@ -107,6 +113,7 @@ final class Settings {
         useTaskBrief = d.bool(forKey: "useTaskBrief")
         useOnTaskText = d.bool(forKey: "useOnTaskText")
         debugLogging = d.bool(forKey: "debugLogging")
+        nitoModel = d.string(forKey: "nitoModel") ?? InferenceProvider.nitoModel
         jevModel = d.string(forKey: "jevModel") ?? "jev-latest"
         describerModel = d.string(forKey: "describerModel") ?? "~deepseek/deepseek-flash-latest"
         briefModel = d.string(forKey: "briefModel") ?? BriefWriter.defaultModel

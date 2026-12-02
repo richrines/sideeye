@@ -23,7 +23,7 @@ CODE_SIGN_IDENTITY = <certificate name or SHA-1>
 
 `security find-identity -v -p codesigning` lists the certificates you have.
 
-**API key.** The app reads your OpenRouter key from the Keychain, but `OPENROUTER_API_KEY` in the environment takes priority. The command-line tools only read the environment variable. Keep the key in a gitignored `.env` and load it with `set -a; source .env; set +a`.
+**API keys.** The app keeps a separate Keychain entry for each provider. For development, the selected provider's environment variable (`NITO_API_KEY` or `OPENROUTER_API_KEY`) takes precedence. The command-line tools read from the environment. Set `SIDEEYE_PROVIDER=Nito` to use Nito with `focuseval`.
 
 **Trying the UI without a session.** Demo mode shows each state with made-up data and never touches your settings or log:
 
@@ -50,13 +50,13 @@ open -a "Side Eye" --args --show-welcome   # or --show-settings, --show-menu-pre
 Every time the window in front changes, Side Eye asks one question: does this window fit the task? It starts with the cheapest evidence and only looks harder when it isn't sure.
 
 1. **Notice the change.** `App/ContextWatcher.swift` watches for app switches and window or title changes through the Accessibility API, and checks again every 45 seconds. Each change becomes a snapshot of the app, the window title and the web address.
-2. **Judge from the title.** `FocusCore/Judge.swift` sends the task and the snapshot to Jev through OpenRouter's Decisions API (`POST /api/v1/systemone`). Jev answers with a probability that the window is on task. At 0.6 or above it counts as on task, at 0.35 or below it's off, and anything in between needs more evidence. Settings → Judging moves those lines.
-3. **Look harder when unsure.** `FocusCore/Pipeline.swift` adds evidence one step at a time and asks Jev again each time:
+2. **Judge from the title.** `FocusCore/Judge.swift` sends the task and snapshot to the selected provider. OpenRouter uses Jev's Decisions API (`POST /api/v1/systemone`). Nito uses `POST /v1/chat/completions` and asks the model for a JSON focus score and activity category. Both paths apply the same thresholds. At 0.6 or above it counts as on task, at 0.35 or below it's off, and anything in between needs more evidence. Settings → Judging moves those lines.
+3. **Look harder when unsure.** `FocusCore/Pipeline.swift` adds evidence one step at a time and asks the selected judge again each time:
    - the window's text from the Accessibility API, using the page's main content when it has one, so an email isn't buried under the inbox sidebar;
    - text read from a screenshot of the window with Vision, on the Mac;
-   - a description of the screenshot from a vision model (`~deepseek/deepseek-flash-latest` by default).
+   - a description of the screenshot from a vision model (the selected Nito model or the configured OpenRouter screenshot describer).
 
-   Jev always makes the decision; the other models only gather evidence. An off-task verdict made from the title alone is checked once more against the window's text, because titles often don't say what an email or chat is about.
+   The judge scores the accumulated evidence. An off-task verdict made from the title alone is checked once more against the window's text, because titles often don't say what an email or chat is about.
 4. **Show it.** `App/AppModel.swift` turns an off-task verdict red, but not during the first 5 seconds after Start. If a window is still in between after every step, it shows yellow (*probably on task*) and never turns red.
 
 Results are cached per window, except close calls, so a borderline window gets judged fresh each time you return to it.

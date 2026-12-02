@@ -123,13 +123,15 @@ public struct BriefWriter: Sendable {
 
     public var prompt: String = Self.prompt
     public var model: String
+    public var provider: InferenceProvider
     public var apiKey: @Sendable () -> String?
     public var session: URLSession
     public var record: CallRecorder?
 
-    public init(model: String = Self.defaultModel, session: URLSession = .shared, record: CallRecorder? = nil,
+    public init(model: String? = nil, provider: InferenceProvider = .openRouter, session: URLSession = .shared, record: CallRecorder? = nil,
                 apiKey: @escaping @Sendable () -> String?) {
-        self.model = model
+        self.provider = provider
+        self.model = model ?? (provider == .nito ? InferenceProvider.nitoModel : Self.defaultModel)
         self.session = session
         self.record = record
         self.apiKey = apiKey
@@ -141,7 +143,7 @@ public struct BriefWriter: Sendable {
 
     /// Writes a brief from an input already built by `input(task:past:confirmedNow:onTaskText:)`.
     public func write(input: String) async throws -> String {
-        let data = try await OpenRouter.post(Self.endpoint, body: Self.requestBody(model: model, prompt: prompt, input: input), timeout: 25,
+        let data = try await ModelTransport.post(provider.chatEndpoint, body: Self.requestBody(model: model, prompt: prompt, input: input, provider: provider), timeout: 25,
                                              apiKey: apiKey(), session: session, kind: "brief", model: model, record: record)
         return String(try Describer.parse(data).text.prefix(Self.briefCap))
     }
@@ -171,18 +173,20 @@ public struct BriefWriter: Sendable {
         model.hasPrefix("google/gemini") ? "low" : "none"
     }
 
-    public static func requestBody(model: String, prompt: String = Self.prompt, input: String) throws -> Data {
-        let body: [String: Any] = [
+    public static func requestBody(model: String, prompt: String = Self.prompt, input: String, provider: InferenceProvider = .openRouter) throws -> Data {
+        var body: [String: Any] = [
             "model": model,
             // Room for reasoning tokens where a model insists on them; the brief itself is four short lines.
             "max_tokens": 3_000,
-            "reasoning": ["effort": reasoningEffort(model)],
             "messages": [
                 ["role": "system", "content": prompt],
                 ["role": "user", "content": input],
             ],
-            "provider": ["zdr": true],
         ]
+        if provider == .openRouter {
+            body["provider"] = ["zdr": true]
+            body["reasoning"] = ["effort": reasoningEffort(model)]
+        }
         return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
 }

@@ -106,7 +106,7 @@ struct MenuBarLabel: View {
         case .idle: return "Side Eye, ready to focus"
         case .onBreak: return "Side Eye, on break"
         case .working:
-            if model.outOfCredit { return "Side Eye, not judging: out of OpenRouter credits" }
+            if model.outOfCredit { return "Side Eye, not judging: out of credits" }
             if model.showsOffTask { return "Side Eye, off task" }
             if model.excluded { return "Side Eye, not judged" }
             if model.judgment == .on { return "Side Eye, on task" }
@@ -139,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         MainActor.assumeIsolated {
-            if !AX.isTrusted() || Keychain.openRouterKey() == nil { WelcomeOpener.open() } else { SettingsOpener.open() }
+            if !AX.isTrusted() || Keychain.key(for: Settings.savedProvider) == nil { WelcomeOpener.open() } else { SettingsOpener.open() }
         }
         return false
     }

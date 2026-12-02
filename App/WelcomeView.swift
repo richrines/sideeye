@@ -2,7 +2,7 @@ import AppKit
 import FocusCore
 import SwiftUI
 
-/// First-run setup: Accessibility and the OpenRouter key (required), Screen Recording (for screenshots, on by
+/// First-run setup: Accessibility and the inference API key (required), Screen Recording (for screenshots, on by
 /// default), then how the app works. Opens on launch while a required step is missing; the menu's setup card and the
 /// floating window's Set Up button open it too.
 struct WelcomeView: View {
@@ -39,8 +39,10 @@ struct WelcomeView: View {
                         model.refreshPermissions()
                     }
                 }
-                WelcomeStep(number: 3, done: model.hasAPIKey, title: "Add your OpenRouter key",
-                            detail: "Side Eye asks AI models whether a window fits your task, through OpenRouter. It costs about a cent per hour of focus. The key is kept in your Mac Keychain. Only providers with zero data-retention according to OpenRouter are used.") {
+                WelcomeStep(number: 3, done: model.hasAPIKey, title: "Connect an inference provider",
+                            detail: "Side Eye sends task and window context to the provider you choose. Your API key is saved in your Mac Keychain.") {
+                    ProviderPicker(model: model)
+                        .disabled(checking)
                     keyEntry
                 }
                 if let keyNote, model.hasAPIKey {
@@ -87,6 +89,11 @@ struct WelcomeView: View {
             NSApp.activate()
             model.refreshPermissions()
         }
+        .onChange(of: model.settings.provider) { _, _ in
+            keyDraft = ""
+            keyError = nil
+            keyNote = nil
+        }
         // Permissions are granted in System Settings; come back to the next step when one is.
         .onChange(of: model.axTrusted) { _, trusted in
             if trusted { NSApp.activate() }
@@ -112,7 +119,7 @@ struct WelcomeView: View {
     private var keyEntry: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                SecureField("sk-or-…", text: $keyDraft)
+                SecureField("API key", text: $keyDraft)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(saveKey)
                 if checking {
@@ -128,7 +135,7 @@ struct WelcomeView: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button("Get a key at openrouter.ai") { NSWorkspace.shared.open(Self.keysURL) }
+            Button("Get a \(model.settings.provider.rawValue) key") { NSWorkspace.shared.open(model.settings.provider.keysURL) }
                 .buttonStyle(.link)
                 .font(.caption)
         }
@@ -139,6 +146,11 @@ struct WelcomeView: View {
     private func saveKey() {
         let key = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, !checking else { return }
+        let provider = model.settings.provider
+        guard provider.acceptsKey(key) else {
+            keyError = "This key belongs to a different provider. Check the provider selected above."
+            return
+        }
         checking = true
         keyError = nil
         keyNote = nil
@@ -146,15 +158,18 @@ struct WelcomeView: View {
             defer { checking = false }
             do {
                 _ = try await model.checkKey(key)
+            } catch OpenRouterError.wrongProvider {
+                keyError = "This key belongs to a different provider."
+                return
             } catch OpenRouterError.http(401, _) {
-                keyError = "OpenRouter didn't accept that key. Check that it's copied in full."
+                keyError = "\(provider.rawValue) didn't accept that key. Check that it's copied in full."
                 return
             } catch OpenRouterError.http(402, _) {
-                keyNote = "Saved, but your OpenRouter account is out of credits. Add some at openrouter.ai/settings/credits."
+                keyNote = "Saved, but your \(provider.rawValue) account is out of credits."
             } catch {
-                keyNote = "Saved, but Side Eye couldn't reach OpenRouter to check it: \(error.localizedDescription)"
+                keyNote = "Saved, but Side Eye couldn't verify the key: \(error.localizedDescription)"
             }
-            Keychain.setOpenRouterKey(key)
+            Keychain.save(key, for: provider)
             keyDraft = ""
             model.refreshPermissions()
         }
@@ -178,7 +193,7 @@ struct WelcomeView: View {
         .transition(.opacity)
     }
 
-    static let keysURL = URL(string: "https://openrouter.ai/settings/keys")!
+
 }
 
 /// A numbered step: a check once it's done, otherwise its explanation and controls.

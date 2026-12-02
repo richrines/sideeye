@@ -1,29 +1,28 @@
 import Foundation
+import FocusCore
 import Security
 
 enum Keychain {
     private static let service = "energy.experimental.sideeye"
-    private static let account = "openrouter"
-
-    /// The OpenRouter key. `OPENROUTER_API_KEY` in the environment wins, for development.
-    static func openRouterKey() -> String? {
-        if let env = ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"], !env.isEmpty { return env }
+    static func key(for provider: InferenceProvider) -> String? {
+        let variable = provider == .nito ? "NITO_API_KEY" : "OPENROUTER_API_KEY"
+        if let env = ProcessInfo.processInfo.environment[variable], !env.isEmpty { return provider.acceptsKey(env) ? env : nil }
         var item: CFTypeRef?
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: provider.rawValue.lowercased(),
             kSecReturnData as String: true,
         ]
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
-    static func setOpenRouterKey(_ key: String) {
+    static func save(_ key: String, for provider: InferenceProvider) {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: provider.rawValue.lowercased(),
         ]
         SecItemDelete(base as CFDictionary)
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)

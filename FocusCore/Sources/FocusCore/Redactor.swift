@@ -12,7 +12,7 @@ public enum Redactor {
     private static let email = try! NSRegularExpression(
         pattern: #"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, options: [.caseInsensitive])
     private static let apiKey = try! NSRegularExpression(
-        pattern: #"\b(?:sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,}\b"#)
+        pattern: #"\b(?:nito_sk|z_sk|sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,}\b"#)
     // 13–19 digits, optionally grouped by spaces or dashes. Only redacted if the Luhn checksum passes.
     private static let cardCandidate = try! NSRegularExpression(pattern: #"\b(?:\d[ -]?){12,18}\d\b"#)
     // US SSN written with separators (123-45-6789 / 123 45 6789). Bare 9-digit runs are too often other IDs.

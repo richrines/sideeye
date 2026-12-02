@@ -62,7 +62,7 @@ final class AppModel {
     private(set) var now = Date()
     private(set) var axTrusted = AX.isTrusted()
     private(set) var screenRecording = ScreenReader.hasPermission
-    private(set) var hasAPIKey = Keychain.openRouterKey() != nil
+    private(set) var hasAPIKey = Keychain.key(for: Settings.savedProvider) != nil
     /// OpenRouter has no credit left (a 402, or the balance check). Nothing is judged until it's back; while it's out,
     /// the balance is checked every `creditRecheck` so judging picks up again on its own.
     private(set) var outOfCredit = false
@@ -264,7 +264,9 @@ final class AppModel {
             briefTask = nil
             return
         }
-        let writer = BriefWriter(model: settings.briefModel, record: recorder(event: nil), apiKey: { Keychain.openRouterKey() })
+        let provider = settings.provider
+        let writer = BriefWriter(model: provider == .nito ? settings.nitoModel : settings.briefModel,
+                                 provider: provider, record: recorder(event: nil)) { Keychain.key(for: provider) }
         let task = self.task, sessionID = self.sessionID, confirmed = confirmedNow
         let recent = onTaskTextEnabled
             ? Array(onTaskText.values.sorted { $0.at > $1.at }.prefix(BriefWriter.onTaskWindows)) : []
@@ -377,8 +379,7 @@ final class AppModel {
         }
         evaluating = true
 
-        let pipeline = Pipeline(judge: JevJudge(model: settings.jevModel, record: recorder(event: currentEventID),
-                                                apiKey: { Keychain.openRouterKey() }), bands: settings.bands)
+        let pipeline = Pipeline(judge: makeJudge(record: recorder(event: currentEventID)), bands: settings.bands)
         let sources = evidenceSources(for: snap)
         let task = self.task, exceptions = self.exceptions
         let eventID = currentEventID
@@ -496,7 +497,7 @@ final class AppModel {
         let useAX = settings.useAXText, useShots = settings.useScreenshots
         let reader = screenReader
         let describer = settings.useScreenshots && settings.useDescriber
-            ? Describer(model: settings.describerModel, record: recorder(event: currentEventID), apiKey: { Keychain.openRouterKey() }) : nil
+            ? makeDescriber(record: recorder(event: currentEventID)) : nil
         var describe: (@Sendable (Data) async throws -> Description)?
         if let describer {
             describe = { @Sendable jpeg in try await describer.describe(jpeg: jpeg) }
@@ -549,10 +550,33 @@ final class AppModel {
         apply(Verdict(onTask: 1, category: verdict?.category, stage: .exception, judgment: .on), to: snap, log: true)
     }
 
+    private func makeJudge(key: String? = nil, record: CallRecorder? = nil) -> JevJudge {
+        let provider = settings.provider
+        return JevJudge(model: provider == .nito ? settings.nitoModel : settings.jevModel, provider: provider, record: record) {
+            key ?? Keychain.key(for: provider)
+        }
+    }
+
+    private func makeDescriber(record: CallRecorder? = nil) -> Describer {
+        let provider = settings.provider
+        return Describer(model: provider == .nito ? settings.nitoModel : settings.describerModel, provider: provider, record: record) {
+            Keychain.key(for: provider)
+        }
+    }
+
+    func selectProvider(_ provider: InferenceProvider) {
+        guard phase == .idle, provider != settings.provider else { return }
+        settings.provider = provider
+        describerProvider = nil
+        setOutOfCredit(false)
+        lastCreditCheck = .distantPast
+        refreshPermissions()
+    }
+
     func refreshPermissions() {
         axTrusted = isDemo || AX.isTrusted()
         screenRecording = ScreenReader.hasPermission
-        hasAPIKey = Keychain.openRouterKey() != nil
+        hasAPIKey = Keychain.key(for: settings.provider) != nil
         refreshPomoCount()
         if Date().timeIntervalSince(lastCreditCheck) >= Self.creditRecheck { checkCredit() }
     }
@@ -563,10 +587,11 @@ final class AppModel {
 
     /// Asks OpenRouter what's left (free), and sets `outOfCredit` from it. An unanswered check changes nothing.
     func checkCredit() {
-        guard !isDemo, hasAPIKey else { return }
         lastCreditCheck = Date()
+        guard !isDemo, hasAPIKey, settings.provider == .openRouter else { return }
         Task { [weak self] in
-            guard let left = await Credit.remaining(apiKey: Keychain.openRouterKey()) else { return }
+            guard let left = await Credit.remaining(apiKey: Keychain.key(for: .openRouter)),
+                  self?.settings.provider == .openRouter else { return }
             self?.setOutOfCredit(left <= 0)
         }
     }
@@ -617,21 +642,22 @@ final class AppModel {
         if justAsked { DispatchQueue.main.async { MenuBarAccess.explain() } }
     }
 
-    /// A tiny real Jev call, to check the key and connection from Settings.
+    /// Checks the active provider with a synthetic task.
     func testConnection() async -> String {
+        let provider = settings.provider
         do {
             let result = try await checkKey(nil)
-            setOutOfCredit(false)
+            if provider == settings.provider { setOutOfCredit(false) }
             return result
         } catch {
-            if case OpenRouterError.http(402, _) = error { setOutOfCredit(true) }
+            if provider == settings.provider, case OpenRouterError.http(402, _) = error { setOutOfCredit(true) }
             return error.localizedDescription
         }
     }
 
-    /// One Jev call with `key` (the saved key when nil). Returns a one-line summary; throws OpenRouter's error.
+    /// Uses the supplied key during setup and the selected provider's saved key otherwise.
     func checkKey(_ key: String?) async throws -> String {
-        let judge = JevJudge(model: settings.jevModel, apiKey: { key ?? Keychain.openRouterKey() })
+        let judge = makeJudge(key: key)
         let start = Date()
         let r = try await judge.judge(state: "TASK: write the quarterly report\nUSER SAID ON-TASK THIS SESSION: (none)\nNOW: Microsoft Word — Quarterly report.docx")
         let ms = Int(Date().timeIntervalSince(start) * 1000)
@@ -646,8 +672,8 @@ final class AppModel {
     /// capture → OCR → black-out → describer → Jev. Writes `sent.jpg` (exactly what the describer received) and `report.txt`.
     private func runScreenshotProbe(into dir: URL) {
         let reader = screenReader
-        let describer = Describer(model: settings.describerModel, apiKey: { Keychain.openRouterKey() })
-        let judge = JevJudge(model: settings.jevModel, apiKey: { Keychain.openRouterKey() })
+        let describer = makeDescriber()
+        let judge = makeJudge()
         let task = settings.lastTask.isEmpty ? "draft the lease memo" : settings.lastTask
         Task.detached {
             try? await Task.sleep(for: .seconds(4))

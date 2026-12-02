@@ -7,8 +7,8 @@
 <p align="center">A pomodoro focus timer for your Mac that notices when you drift.</p>
 
 <p align="center">
-  <a href="https://github.com/abromberg/sideeye/releases/latest/download/Side-Eye.dmg"><b>Download Side Eye for Mac</b></a><br>
-  <sub>macOS 26 or later · <a href="#install">How to install</a></sub>
+  <a href="#building-from-source"><b>Build Side Eye with Nito for Mac</b></a><br>
+  <sub>macOS 26 or later</sub>
 </p>
 
 <p align="center">
@@ -26,18 +26,17 @@ It doesn't block anything. It just gives you a look.
 ## What you need
 
 - A Mac running macOS 26 or later.
-- An [OpenRouter](https://openrouter.ai/settings/keys) API key. Side Eye uses AI models to decide whether a window fits your task. With the default settings, this costs about a cent per hour of focus.
+- A [Nito API key](https://app.trynito.ai/api) or an [OpenRouter API key](https://openrouter.ai/settings/keys).
 
 ## Install
 
-1. [Download Side Eye](https://github.com/abromberg/sideeye/releases/latest/download/Side-Eye.dmg). (On the [Releases](https://github.com/abromberg/sideeye/releases) page, it's `Side-Eye.dmg`. You don't need the other files.)
-2. Open it, and in the window that appears, drag **Side Eye** onto the Applications folder.
-3. Open it. A welcome window walks you through three things:
+1. Follow the build instructions below to install this fork in `~/Applications`.
+2. Open Side Eye. The welcome window walks you through three things:
    - **Accessibility**, so Side Eye can see which app and window are in front.
    - **Screen Recording**, for windows that don't expose their text, like PDFs. Side Eye works without it, just with less to go on.
-   - **Your OpenRouter key**, which is checked and then saved in your Keychain.
+   - **Your inference provider and API key**. Choose **Nito** and enter your Nito key. Side Eye checks it with a sample task and stores it in your Mac Keychain. You can switch providers later in **Settings → Account** while the timer is idle.
 
-Side Eye checks for updates once a day and asks before installing one.
+Nito uses `google/gemma-4-31b-it:confidential` for focus judgments, task briefs, and screenshot descriptions. To change it, enter a Nito chat model ID in **Settings → Account**. Choose one that accepts images if screenshot descriptions are enabled.
 
 ## Using it
 
@@ -60,7 +59,7 @@ Breaks are free time: the cover only comes back when the break ends. Logging out
 
 ## Privacy
 
-To work, Side Eye has to look at what's on your screen. Here is what it sends, and when. Everything goes through OpenRouter, and only to providers that don't keep your data.
+To work, Side Eye has to look at what's on your screen. Here is what it sends, and when. AI requests go to the inference provider selected in Settings.
 
 | What | When | Setting |
 | --- | --- | --- |
@@ -74,7 +73,7 @@ Every setting is in Settings → Privacy, and all of them are on by default.
 
 Before anything leaves your Mac, Side Eye does its best to remove email addresses, phone numbers, card numbers, Social Security numbers and API keys from text, and blacks them out in screenshots. It may not catch everything. It never looks at password managers, Keychain Access or System Settings, and you can add other apps under *Never Look At*.
 
-The data goes directly through OpenRouter to providers that OpenRouter classifies as ["zero data retention."](https://openrouter.ai/docs/guides/features/zdr) There is no Side Eye server that anything passes through first.
+With OpenRouter selected, the data goes directly through OpenRouter to providers that OpenRouter classifies as ["zero data retention."](https://openrouter.ai/docs/guides/features/zdr) With Nito selected, requests go to `app.trynito.ai` using the selected Nito model. There is no Side Eye server that anything passes through first.
 
 Side Eye keeps a log on your Mac of your sessions, the windows it judged and what it decided. It doesn't keep window text or screenshots unless you turn on *Debug mode*. There's no account, no analytics, and no server of ours involved. Besides your AI calls, the only thing Side Eye contacts is GitHub, to check for updates.
 
@@ -83,7 +82,7 @@ Side Eye keeps a log on your Mac of your sessions, the windows it judged and wha
 You'll need Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```sh
-git clone https://github.com/abromberg/sideeye.git
+git clone https://github.com/richrines/sideeye.git
 cd sideeye
 scripts/build.sh --open
 ```
@@ -97,6 +96,8 @@ That builds Side Eye and installs it to `~/Applications`. Builds are signed ad-h
 If Side Eye keeps getting a certain kind of window wrong, you can dig into why with `focuseval`, a command-line tool that replays your own sessions and tries changes against them. It's easiest to let a coding agent drive it. Open this repo in Claude Code, Codex or a similar tool and ask something like:
 
 > Read docs/development.md. Side Eye keeps marking my Linear tickets off task when I'm working on "Northwind launch". Use focuseval to find out why and suggest a fix.
+
+For Nito inference in `focuseval`, set `SIDEEYE_PROVIDER=Nito` and `NITO_API_KEY` in the environment. Set `NITO_MODEL` to override the default.
 
 ## License
 

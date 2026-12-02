@@ -11,7 +11,7 @@ public enum Credit {
     /// Dollars left, or nil if neither endpoint answered. `/credits` is documented as management-key only but answers
     /// ordinary keys too; if that stops, the key's limit is all there is to go on.
     public static func remaining(apiKey: String?, session: URLSession = .shared) async -> Double? {
-        guard let apiKey, !apiKey.isEmpty else { return nil }
+        guard let apiKey, !apiKey.isEmpty, InferenceProvider.openRouter.acceptsKey(apiKey) else { return nil }
         async let key = get(keyEndpoint, apiKey: apiKey, session: session).flatMap(keyRemaining)
         async let account = get(creditsEndpoint, apiKey: apiKey, session: session).flatMap(accountRemaining)
         return [await key, await account].compactMap { $0 }.min()

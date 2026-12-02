@@ -90,7 +90,7 @@ struct MenuView: View {
                 _ = AX.isTrusted(prompt: true)
                 AX.openAccessibilitySettings()
             }
-            SetupStep(done: model.hasAPIKey, title: "Add your OpenRouter key",
+            SetupStep(done: model.hasAPIKey, title: "Add your inference API key",
                       detail: "Used to judge whether you're on task.", action: "Add…") {
                 WelcomeOpener.open()
             }
@@ -101,18 +101,24 @@ struct MenuView: View {
 
     private var creditCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Out of OpenRouter credits", systemImage: "creditcard.trianglebadge.exclamationmark")
+            Label("Out of credits", systemImage: "creditcard.trianglebadge.exclamationmark")
                 .font(.headline)
             Text(model.isWorking
                  ? "Add credits to start judging windows again."
-                 : "Add credits to start a session. Side Eye notices on its own once they're there.")
+                 : "Add credits, then check again to start a session.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button("Add Credits…") { NSWorkspace.shared.open(Credit.addCreditPage) }
+                Button("Add Credits…") { NSWorkspace.shared.open(model.settings.provider.billingURL) }
                     .buttonStyle(.borderedProminent)
-                Button("Check Again") { model.checkCredit() }
+                Button("Check Again") {
+                    if model.settings.provider == .nito {
+                        Task { _ = await model.testConnection() }
+                    } else {
+                        model.checkCredit()
+                    }
+                }
             }
             .controlSize(.small)
         }

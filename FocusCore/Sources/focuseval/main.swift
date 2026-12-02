@@ -11,12 +11,21 @@ import GRDB
 //   focuseval context <labels.tsv> [--past fixture.tsv] [--db path]   # does a task brief help? (see ContextEval.swift)
 //   focuseval debugeval [--since YYYY-MM-DD] [--db path]   # replay debug-mode windows under variants (DebugEval.swift)
 //   focuseval debug [--session N] [--db path]      # a session's windows, text and model calls kept by debug logging
-// Needs OPENROUTER_API_KEY for judge.
-
+// Set SIDEEYE_PROVIDER=Nito to run inference through Nito.
 let args = Array(CommandLine.arguments.dropFirst())
-let judge = JevJudge(model: ProcessInfo.processInfo.environment["JEV_MODEL"] ?? "jev-latest") {
-    ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"]
+let providerName = ProcessInfo.processInfo.environment["SIDEEYE_PROVIDER"] ?? "OpenRouter"
+let provider: InferenceProvider = {
+    guard let selected = InferenceProvider(rawValue: providerName) else {
+        fail("SIDEEYE_PROVIDER must be Nito or OpenRouter")
+    }
+    return selected
+}()
+let inferenceKey: @Sendable () -> String? = {
+    ProcessInfo.processInfo.environment[provider == .nito ? "NITO_API_KEY" : "OPENROUTER_API_KEY"]
 }
+let environment = ProcessInfo.processInfo.environment
+let judge = JevJudge(model: environment[provider == .nito ? "NITO_MODEL" : "JEV_MODEL"], provider: provider, apiKey: inferenceKey)
+let briefModel = environment[provider == .nito ? "NITO_MODEL" : "BRIEF_MODEL"]
 
 func option(_ name: String) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
@@ -130,9 +139,7 @@ case "brief":
         onTask = [OnTaskText(window: window, text: try String(contentsOfFile: file, encoding: .utf8))]
     }
     print(BriefWriter.input(task: args[1], past: past, confirmedNow: confirmed, onTaskText: onTask), "\n")
-    let writer = BriefWriter(model: option("--model") ?? BriefWriter.defaultModel) {
-        ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"]
-    }
+    let writer = BriefWriter(model: option("--model") ?? briefModel, provider: provider, apiKey: inferenceKey)
     print(try await writer.write(task: args[1], past: past, confirmedNow: confirmed, onTaskText: onTask))
 
 case "chrome":
@@ -176,9 +183,7 @@ case "debug":
 case "debugeval":
     let store = try Store(url: URL(fileURLWithPath: option("--db") ?? Store.defaultURL.path))
     guard let since = ISO8601DateFormatter.dateOnly.date(from: option("--since") ?? "2026-09-30") else { fail("--since wants YYYY-MM-DD") }
-    var writer = BriefWriter(model: ProcessInfo.processInfo.environment["BRIEF_MODEL"] ?? BriefWriter.defaultModel) {
-        ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"]
-    }
+    var writer = BriefWriter(model: briefModel, provider: provider, apiKey: inferenceKey)
     if let file = ProcessInfo.processInfo.environment["BRIEF_PROMPT_FILE"] { writer.prompt = try String(contentsOfFile: file, encoding: .utf8) }
     try await debugEval(store: store, since: since, judge: judge, writer: writer)
 

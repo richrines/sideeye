@@ -13,32 +13,31 @@ public struct Describer: Sendable {
     public static let prompt = "Describe in 1–2 sentences what the user is doing in this window. Be concrete: name the site/app and the main content they are looking at. Ignore tab bars, toolbars, bookmarks, and sidebars."
 
     public var model: String
+    public var provider: InferenceProvider
     public var apiKey: @Sendable () -> String?
     public var session: URLSession
     public var record: CallRecorder?
 
-    public init(model: String = "~deepseek/deepseek-flash-latest", session: URLSession = .shared, record: CallRecorder? = nil,
+    public init(model: String? = nil, provider: InferenceProvider = .openRouter, session: URLSession = .shared, record: CallRecorder? = nil,
                 apiKey: @escaping @Sendable () -> String?) {
-        self.model = model
+        self.provider = provider
+        self.model = model ?? (provider == .nito ? InferenceProvider.nitoModel : "~deepseek/deepseek-flash-latest")
         self.session = session
         self.record = record
         self.apiKey = apiKey
     }
 
     public func describe(jpeg: Data) async throws -> Description {
-        let data = try await OpenRouter.post(Self.endpoint, body: Self.requestBody(model: model, jpeg: jpeg), timeout: 30,
+        let data = try await ModelTransport.post(provider.chatEndpoint, body: Self.requestBody(model: model, jpeg: jpeg, provider: provider), timeout: 30,
                                              apiKey: apiKey(), session: session, kind: "describe", model: model,
                                              image: jpeg, record: record)
         return try Self.parse(data)
     }
 
-    public static func requestBody(model: String, jpeg: Data) throws -> Data {
-        let body: [String: Any] = [
+    public static func requestBody(model: String, jpeg: Data, provider: InferenceProvider = .openRouter) throws -> Data {
+        var body: [String: Any] = [
             "model": model,
             "max_tokens": 200,
-            // deepseek-flash reasons by default and spends the token budget before answering (finish_reason
-            // "length", empty content). A one-line description needs no reasoning: faster and cheaper too.
-            "reasoning": ["effort": "none"],
             "messages": [[
                 "role": "user",
                 "content": [
@@ -46,9 +45,14 @@ public struct Describer: Sendable {
                     ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())"]],
                 ],
             ]],
-            // ZDR only, cheapest first. Never use :floor — it widens to non-ZDR flex endpoints.
-            "provider": ["zdr": true, "sort": "price"],
         ]
+        if provider == .openRouter {
+            body["provider"] = ["zdr": true, "sort": "price"] as [String: Any]
+            body["reasoning"] = ["effort": "none"]
+        } else {
+            // Leave room for reasoning as well as the short caption.
+            body["max_tokens"] = 1500
+        }
         return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
 

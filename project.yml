@@ -42,7 +42,7 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: © 2026 Experimental LLC
         # Updates: scripts/release.sh writes the appcast and derives download links from this URL.
-        SUFeedURL: https://github.com/abromberg/sideeye/releases/latest/download/appcast.xml
+        SUFeedURL: https://github.com/richrines/sideeye/releases/latest/download/appcast.xml
         SUPublicEDKey: PhK6BdeMKNp1F4FHzZqUN9gxVtmYBImjWKXQvDo7Wb4=
         SUEnableAutomaticChecks: true
     entitlements:

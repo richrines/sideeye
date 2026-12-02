@@ -160,7 +160,7 @@ private struct PrivacyPane: View {
             } header: {
                 Text("What Side Eye Looks At")
             } footer: {
-                Text("Emails, phone numbers, card numbers, SSNs and API keys are removed from text and blacked out in screenshots before anything leaves your Mac. Note: this process may be imperfect; note that AI calls only use zero-data-retention providers.")
+                Text("Emails, phone numbers, card numbers, SSNs and API keys are removed from text and blacked out in screenshots before anything leaves your Mac. Redaction can miss details. AI calls go to your selected inference provider.")
             }
 
             Section {
@@ -244,6 +244,13 @@ private struct AccountPane: View {
     var body: some View {
         Form {
             Section {
+                ProviderPicker(model: model)
+                    .disabled(testing)
+                    .onChange(of: settings.provider) { _, _ in
+                        keyDraft = ""
+                        editingKey = false
+                        testResult = nil
+                    }
                 if model.hasAPIKey && !editingKey {
                     LabeledContent("API key") {
                         HStack {
@@ -254,14 +261,14 @@ private struct AccountPane: View {
                 } else {
                     LabeledContent("API key") {
                         HStack {
-                            SecureField("sk-or-…", text: $keyDraft).labelsHidden()
+                            SecureField("API key", text: $keyDraft).labelsHidden()
                             Button("Save") {
-                                Keychain.setOpenRouterKey(keyDraft)
+                                Keychain.save(keyDraft, for: settings.provider)
                                 keyDraft = ""
                                 editingKey = false
                                 model.refreshPermissions()
                             }
-                            .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty || !settings.provider.acceptsKey(keyDraft))
                         }
                     }
                 }
@@ -282,22 +289,41 @@ private struct AccountPane: View {
                         .disabled(!model.hasAPIKey || testing)
                     }
                 }
-                LabeledContent("Spent today", value: model.costToday(), format: .currency(code: "USD").precision(.fractionLength(4)))
+                if settings.provider == .openRouter {
+                    LabeledContent("Spent today", value: model.costToday(), format: .currency(code: "USD").precision(.fractionLength(4)))
+                }
             } header: {
-                Text("OpenRouter")
+                Text("Inference")
             } footer: {
-                Link("Get a key", destination: WelcomeView.keysURL).font(.caption)
+                Link("Get a key", destination: settings.provider.keysURL).font(.caption)
             }
 
             Section("Models") {
-                TextField("Judge", text: $settings.jevModel)
-                TextField("Screenshot describer", text: $settings.describerModel)
-                TextField("Task brief", text: $settings.briefModel)
+                if settings.provider == .nito {
+                    TextField("Text and vision model", text: $settings.nitoModel)
+                } else {
+                    TextField("Judge", text: $settings.jevModel)
+                    TextField("Screenshot describer", text: $settings.describerModel)
+                    TextField("Task brief", text: $settings.briefModel)
+                }
                 if let provider = model.describerProvider {
                     LabeledContent("Last describer provider", value: provider)
                 }
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+struct ProviderPicker: View {
+    let model: AppModel
+
+    var body: some View {
+        Picker("Inference provider", selection: Binding(get: { model.settings.provider }, set: model.selectProvider)) {
+            ForEach(InferenceProvider.allCases, id: \.self) { provider in
+                Text(provider.rawValue).tag(provider)
+            }
+        }
+        .disabled(model.phase != .idle)
     }
 }

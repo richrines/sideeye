@@ -14,8 +14,7 @@ func compareContexts(labelsPath: String) async throws {
             return Item(task: f[0], descriptor: f[1], label: f[2])
         }
     let store = try Store(url: URL(fileURLWithPath: option("--db") ?? Store.defaultURL.path))
-    let key: @Sendable () -> String? = { ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"] }
-    let writer = BriefWriter(model: ProcessInfo.processInfo.environment["BRIEF_MODEL"] ?? BriefWriter.defaultModel, apiKey: key)
+    let writer = BriefWriter(model: briefModel, provider: provider, apiKey: inferenceKey)
     func norm(_ t: String) -> String { t.lowercased().trimmingCharacters(in: .whitespaces) }
 
     // History: a fixture (task<TAB>confirmed example) or the log, leaving out each task's own sessions.

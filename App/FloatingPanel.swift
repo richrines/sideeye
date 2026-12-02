@@ -421,8 +421,8 @@ struct FloatingStatusView: View {
             if model.needsSetup {
                 GlassButton("Set Up", symbol: "checklist", prominent: true) { WelcomeOpener.open() }
             } else if model.outOfCredit {
-                GlassButton("Add Credits", symbol: "creditcard", prominent: true) { NSWorkspace.shared.open(Credit.addCreditPage) }
-                    .help("Your OpenRouter account is out of credits. Side Eye notices once they're added.")
+                GlassButton("Add Credits", symbol: "creditcard", prominent: true) { NSWorkspace.shared.open(model.settings.provider.billingURL) }
+                    .help("Add credits to your inference account.")
             } else {
                 GlassButton("Start", symbol: "play.fill", prominent: true) { model.start(task: model.taskDraft) }
                     .disabled(model.taskDraft.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -457,7 +457,7 @@ struct FloatingStatusView: View {
                 HStack(spacing: 8) {
                     if model.outOfCredit {
                         GlassButton("Add Credits", symbol: "creditcard", prominent: true) {
-                            NSWorkspace.shared.open(Credit.addCreditPage)
+                            NSWorkspace.shared.open(model.settings.provider.billingURL)
                         }
                     } else if offTask {
                         GlassButton("I'm on task!", symbol: "checkmark") { model.markCurrentOnTask() }
@@ -618,7 +618,7 @@ struct FloatingStatusView: View {
     }
 
     private var statusText: String {
-        if model.outOfCredit { return "Out of OpenRouter credits · not judging" }
+        if model.outOfCredit { return "Out of credits · not judging" }
         guard let snap = model.current else { return "Watching…" }
         if model.excluded { return "\(snap.shortLabel) · not judged" }
         if model.judgeFailed { return "\(snap.shortLabel) · couldn't judge" }

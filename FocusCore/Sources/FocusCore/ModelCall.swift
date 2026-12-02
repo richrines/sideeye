@@ -20,11 +20,13 @@ public struct ModelCall: Sendable {
 
 public typealias CallRecorder = @Sendable (ModelCall) -> Void
 
-enum OpenRouter {
+enum ModelTransport {
     /// POSTs a JSON body and returns the 200 response's body. Every call, failed ones too, goes to `record` if set.
     static func post(_ url: URL, body: Data, timeout: TimeInterval, apiKey: String?, session: URLSession,
                      kind: String, model: String, image: Data? = nil, record: CallRecorder?) async throws -> Data {
         guard let key = apiKey, !key.isEmpty else { throw OpenRouterError.missingKey }
+        let provider: InferenceProvider = url.host == InferenceProvider.nito.chatEndpoint.host ? .nito : .openRouter
+        guard provider.acceptsKey(key) else { throw OpenRouterError.wrongProvider }
         var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = "POST"
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
